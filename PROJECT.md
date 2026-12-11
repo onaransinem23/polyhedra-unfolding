@@ -42,7 +42,9 @@ Every method returns `isCut[e]`; `validateCutTree` checks |C| = V − 1 and acyc
 **Methods** (`js/trees.js`), all deterministic given the seed:
 - *BFS / DFS keep-tree (dual graph)*: spanning tree of the dual graph from a root face.
 - *BFS / DFS cut-tree (vertex graph)*: spanning tree of the vertex graph from a root vertex.
-  Neighbour order is shuffled by the seed; root −1 = random from the seed.
+  Neighbour order is shuffled by the seed, or fixed (mesh index order) via "Neighbour order";
+  root −1 = random from the seed. Verified: tree depths equal true BFS distances from the root
+  (all solids, both graphs).
   DFS is a true depth-first traversal (iterator stack), not "BFS with a stack".
 - *Steepest edge* (W. Schlickenrieder, *Nets of polyhedra*, Diplomarbeit, TU Berlin 1997):
   for a direction c, every vertex v except the c-highest cuts its incident edge to w
@@ -64,6 +66,15 @@ on the opposite side of its hinge (no fold-back). For display the solid is rotat
 face lies on y = 0 with outward normal −y; the 2D net uses (x, z) of the flattened faces, i.e.
 it is the net seen from above in the 3D view (the **inner** side). "2D: show outer side"
 mirrors x.
+
+**Tree overlay** (added after the owner reported "I don't see the tree"). "Tree overlay: auto"
+shows the tree the method builds: keep-tree (blue) for dual methods, cut-tree (red) for
+vertex-graph and steepest-edge methods; "both"/"none" also available. 3D: instanced tubes
+(radius 0.035 × mean edge) recomputed with the fold; cut-tree tubes follow the f0 copy of each
+edge; keep-tree = centroid → hinge midpoint → parent centroid; root vertex / root face = sphere.
+2D: keep-tree as the same polyline with a large dot on the root face; the cut-tree is the net's
+outline (each cut edge appears twice), drawn thick red with every copy of the root vertex dotted.
+The cut-tree reads best in 3D with the slider at 0.
 
 **Overlap** (`js/overlap.js`). Faces are convex, so the intersection of two faces is computed
 exactly by Sutherland–Hodgman clipping; a pair overlaps iff the intersection area exceeds

@@ -100,6 +100,82 @@ export class View3D {
     this.lines.geometry.attributes.color.needsUpdate = true;
   }
 
+  /** Tree overlay: tubes along the cut-tree (red) and/or keep-tree (blue), root marked by a sphere. */
+  setTree(info) {
+    this.tree = info;
+    if (this.treeGroup) {
+      this.scene.remove(this.treeGroup);
+      this.treeGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.treeGroup = null;
+    }
+    if (!info || !this.model) return;
+    const { mesh } = this.model;
+    let L = 0;
+    for (const e of mesh.edges) { const a = mesh.vertices[e.v[0]], b = mesh.vertices[e.v[1]]; L += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+    L /= mesh.edges.length;
+    this.treeRadius = 0.035 * L;
+    const g = new THREE.Group();
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
+    const sph = new THREE.SphereGeometry(1, 16, 12);
+    const cutMat = new THREE.MeshPhongMaterial({ color: 0xd62828 });
+    const keepMat = new THREE.MeshPhongMaterial({ color: 0x1f5fd6 });
+    const nCut = info.mode === 'cut' || info.mode === 'both' ? mesh.vertices.length - 1 : 0;
+    const nKeep = info.mode === 'keep' || info.mode === 'both' ? 2 * (mesh.faces.length - 1) : 0;
+    this.cutTubes = nCut ? new THREE.InstancedMesh(cyl, cutMat, nCut) : null;
+    this.keepTubes = nKeep ? new THREE.InstancedMesh(cyl, keepMat, nKeep) : null;
+    this.cutRoot = nCut && info.rootVertex >= 0 ? new THREE.Mesh(sph, cutMat) : null;
+    this.keepRoot = nKeep ? new THREE.Mesh(sph, keepMat) : null;
+    for (const o of [this.cutTubes, this.keepTubes, this.cutRoot, this.keepRoot]) if (o) g.add(o);
+    this.treeGroup = g;
+    this.scene.add(g);
+  }
+
+  updateTree(P) {
+    if (!this.treeGroup) return;
+    const { mesh, isCut } = this.model;
+    const info = this.tree, r = this.treeRadius;
+    const m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+    const tube = (inst, k, a, b) => {
+      const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+      const d = B.clone().sub(A), len = d.length();
+      const q = new THREE.Quaternion().setFromUnitVectors(up, len > 0 ? d.clone().divideScalar(len) : up);
+      m4.compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, Math.max(len, 1e-9), r));
+      inst.setMatrixAt(k, m4);
+    };
+    const cen = (poly) => poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[1] / poly.length, s[2] + p[2] / poly.length], [0, 0, 0]);
+    if (this.cutTubes) {
+      let k = 0;
+      mesh.edges.forEach((e, ei) => {
+        if (!isCut[ei]) return;
+        const f = e.f[0], fv = mesh.faces[f];
+        tube(this.cutTubes, k++, P[f][fv.indexOf(e.v[0])], P[f][fv.indexOf(e.v[1])]);
+      });
+      this.cutTubes.instanceMatrix.needsUpdate = true;
+      this.cutTubes.computeBoundingSphere();
+      if (this.cutRoot) {
+        const f = mesh.faces.findIndex((fv) => fv.includes(info.rootVertex));
+        this.cutRoot.position.set(...P[f][mesh.faces[f].indexOf(info.rootVertex)]);
+        this.cutRoot.scale.setScalar(r * 3);
+      }
+    }
+    if (this.keepTubes) {
+      let k = 0;
+      mesh.faces.forEach((fv, g) => {
+        const f = info.parent[g];
+        if (f < 0) return;
+        const i = mesh.faceEdges[g].indexOf(info.parentEdge[g]);
+        const a = P[g][i], b = P[g][(i + 1) % fv.length];
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        tube(this.keepTubes, k++, cen(P[g]), m);
+        tube(this.keepTubes, k++, m, cen(P[f]));
+      });
+      this.keepTubes.instanceMatrix.needsUpdate = true;
+      this.keepTubes.computeBoundingSphere();
+      this.keepRoot.position.set(...cen(P[info.rootFace]));
+      this.keepRoot.scale.setScalar(r * 3);
+    }
+  }
+
   setHover(fi) {
     if (fi === this.hoverFace || !this.model) return;
     this.hoverFace = fi;
@@ -128,6 +204,7 @@ export class View3D {
     g.computeBoundingSphere();
     this.lines.geometry.attributes.position.needsUpdate = true;
     this.lines.geometry.computeBoundingSphere();
+    this.updateTree(P);
   }
 
   /** Show direction c (mesh coordinates) as an arrow through the solid's centre at t = 0. */

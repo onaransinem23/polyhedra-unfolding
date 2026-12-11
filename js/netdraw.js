@@ -13,6 +13,7 @@ export const LINE_UNIT_MM = 0.22;
 
 export const STYLE = {
   cut: '#1d1d1f', fold: '#55555c', overlapFill: 'rgba(214,40,40,0.55)', overlapStroke: '#d62828',
+  cutTree: '#d62828', keepTree: '#1f5fd6',
   tabFill: '#ececec', tabConflict: '#e07a00', text: '#1d1d1f', edgeText: '#3a3a40',
   cutWidth: 1.6, foldWidth: 1.0,
   dash: { mountain: [6, 4], valley: [7, 3, 1.5, 3], flat: [1, 4] },
@@ -89,6 +90,7 @@ export function buildPrimitives(net, hoverFace = -1) {
     }
   }));
   if (o.showOverlaps && net.overlaps) for (const fi of net.overlaps.faces) prims.push({ type: 'poly', pts: net.polys[fi], stroke: STYLE.overlapStroke, width: 2 });
+  if (net.tree) prims.push(...treePrimitives(net));
 
   // edge-matching numbers inside the face along both copies of every cut edge
   if (o.edgeNumbers) {
@@ -112,6 +114,38 @@ export function buildPrimitives(net, hoverFace = -1) {
   return { prims, tabs: tmpl ? tmpl.tabs : [], bounds: bounds([...net.polys, ...(o.tabs ? tmpl.tabs.map((t) => t.poly) : [])]) };
 }
 
+/**
+ * Tree overlay. net.tree = { mode: 'cut' | 'keep' | 'both', parent, parentEdge, rootFace,
+ * rootVertex (or -1), faceVerts (mesh.faces) }.
+ * Cut-tree: in the net every cut edge lies on the outline (twice), so it is drawn as a thick
+ * red outline, with all copies of the root vertex marked. Keep-tree: polyline from each face's
+ * centroid through the midpoint of its hinge to the parent's centroid; root face marked.
+ */
+function treePrimitives(net) {
+  const t = net.tree, out = [];
+  if (t.mode === 'cut' || t.mode === 'both') {
+    net.polys.forEach((poly, fi) => poly.forEach((a, i) => {
+      if (net.isCut[net.faceEdges[fi][i]]) out.push({ type: 'line', a, b: poly[(i + 1) % poly.length], stroke: STYLE.cutTree, width: 3.2 });
+    }));
+    if (t.rootVertex >= 0) {
+      t.faceVerts.forEach((fv, fi) => { const k = fv.indexOf(t.rootVertex); if (k >= 0) out.push({ type: 'circle', at: net.polys[fi][k], r: 5, fill: STYLE.cutTree }); });
+    }
+  }
+  if (t.mode === 'keep' || t.mode === 'both') {
+    net.polys.forEach((poly, g) => {
+      const f = t.parent[g];
+      if (f < 0) return;
+      const i = net.faceEdges[g].indexOf(t.parentEdge[g]);
+      const m = [(poly[i][0] + poly[(i + 1) % poly.length][0]) / 2, (poly[i][1] + poly[(i + 1) % poly.length][1]) / 2];
+      out.push({ type: 'line', a: centroid(poly), b: m, stroke: STYLE.keepTree, width: 2.6 });
+      out.push({ type: 'line', a: m, b: centroid(net.polys[f]), stroke: STYLE.keepTree, width: 2.6 });
+    });
+    net.polys.forEach((poly) => out.push({ type: 'circle', at: centroid(poly), r: 2.6, fill: STYLE.keepTree }));
+    out.push({ type: 'circle', at: centroid(net.polys[t.rootFace]), r: 6, fill: STYLE.keepTree, stroke: '#fff', width: 1.5 });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- canvas backend
 
 /** Draw with mapping (x, y) -> (x * s + ox, y * s + oy); lineScale multiplies line units. */
@@ -131,6 +165,11 @@ export function drawPrimitives(ctx, prims, s, ox, oy, lineScale = 1) {
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
       ctx.setLineDash(p.dash ? p.dash.map((d) => d * lineScale) : []);
       ctx.strokeStyle = p.stroke; ctx.lineWidth = p.width * lineScale; ctx.stroke();
+    } else if (p.type === 'circle') {
+      const [X, Y] = T(p.at);
+      ctx.beginPath(); ctx.arc(X, Y, p.r * lineScale, 0, 2 * Math.PI);
+      ctx.fillStyle = p.fill; ctx.fill();
+      if (p.stroke) { ctx.setLineDash([]); ctx.strokeStyle = p.stroke; ctx.lineWidth = p.width * lineScale; ctx.stroke(); }
     } else if (p.type === 'text') {
       const px = p.size * s;
       if (px < 4) continue;
@@ -185,6 +224,8 @@ export function primitivesToSVG(prims, k, dx, dy) {
     } else if (p.type === 'line') {
       const dash = p.dash ? ` stroke-dasharray="${p.dash.map((d) => f4(d * u)).join(' ')}"` : '';
       out.push(`<line x1="${X(p.a)}" y1="${Y(p.a)}" x2="${X(p.b)}" y2="${Y(p.b)}" stroke="${p.stroke}" stroke-width="${f4(p.width * u)}" stroke-linecap="round"${dash}/>`);
+    } else if (p.type === 'circle') {
+      out.push(`<circle cx="${X(p.at)}" cy="${Y(p.at)}" r="${f4(p.r * u)}" fill="${p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${f4(p.width * u)}"` : ''}/>`);
     } else if (p.type === 'text') {
       const deg = (p.angle * 180) / Math.PI;
       out.push(`<text x="${X(p.at)}" y="${Y(p.at)}" font-size="${f4(p.size * k)}"${p.bold ? ' font-weight="600"' : ''} fill="${p.fill}" text-anchor="middle" dominant-baseline="central"${deg ? ` transform="rotate(${f4(deg)} ${X(p.at)} ${Y(p.at)})"` : ''}>${escapeXml(p.text)}</text>`);

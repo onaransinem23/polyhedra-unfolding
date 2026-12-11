@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const DEFAULTS = {
   solid: 'smallStellatedDodecahedron', params: {}, spike: null, method: 'steepest', seed: 1,
   rootFace: -1, rootVertex: -1, dirMode: 'random', c: [0, 0, 1], baseFace: -1,
-  colorBy: 'type', showOverlaps: true, showLabels: false, colors: true, tabs: false, edgeNumbers: false, showArrow: false, outerSide: false, searchN: 200,
+  colorBy: 'type', showOverlaps: true, showLabels: false, colors: true, tabs: false, edgeNumbers: false, treeOverlay: 'auto', order: 'random', showArrow: false, outerSide: false, searchN: 200,
 };
 const state = structuredClone(DEFAULTS);
 let mesh = null, cuts = null, unf = null, polys = null, overlaps = null;
@@ -90,7 +90,7 @@ function computeUnfolding(opts) {
 
 function treeOpts(seed = state.seed) {
   return {
-    method: state.method, seed, rootFace: state.rootFace, rootVertex: state.rootVertex,
+    method: state.method, seed, order: state.order, rootFace: state.rootFace, rootVertex: state.rootVertex,
     direction: state.method === 'steepest' && state.dirMode === 'manual' ? state.c : null,
   };
 }
@@ -103,6 +103,7 @@ function rebuildTree(refit = false, refit2d = true) {
   if (cuts.direction && state.dirMode === 'random') { state.c = cuts.direction; syncDirInputs(); }
   const colors = faceColors();
   view3d.setModel({ mesh, unf, isCut: cuts.isCut, faceColors: colors, highlight: state.showOverlaps ? overlaps.faces : null });
+  view3d.setTree(treeInfo());
   view3d.setTime(t);
   view3d.setArrow(state.showArrow && cuts.direction ? cuts.direction : null);
   if (refit) view3d.fit();
@@ -125,6 +126,18 @@ function updateStats() {
     base face ${unf.rootFace}${roots ? ' · ' + roots : ''}${c}<br>${ov}`;
 }
 
+/** Which tree overlay to draw (null = none). */
+function treeMode() {
+  if (state.treeOverlay === 'none') return null;
+  if (state.treeOverlay !== 'auto') return state.treeOverlay;
+  return METHODS.find((m) => m.id === state.method).graph === 'dual' ? 'keep' : 'cut';
+}
+function treeInfo() {
+  const mode = treeMode();
+  if (!mode) return null;
+  return { mode, parent: unf.parent, parentEdge: unf.parentEdge, rootFace: unf.rootFace, rootVertex: cuts.rootVertexUsed ?? -1, faceVerts: mesh.faces };
+}
+
 /** Net object for drawing. outerSide/options override the current display settings. */
 function makeNet(outerSide = state.outerSide, options = null) {
   let p = polys;
@@ -132,6 +145,7 @@ function makeNet(outerSide = state.outerSide, options = null) {
   return {
     polys: p, faceEdges: mesh.faceEdges, isCut: cuts.isCut, edgeFold: mesh.edges.map((e) => e.fold),
     faceColors: faceColors(), overlaps: outerSide === state.outerSide ? overlaps : null, outerSide,
+    tree: options ? null : treeInfo(),
     options: options || { labels: state.showLabels, showOverlaps: state.showOverlaps, colors: state.colors, tabs: state.tabs, edgeNumbers: state.edgeNumbers },
   };
 }
@@ -219,7 +233,7 @@ function exportNet(kind) {
 // ------------------------------------------------------------------ URL hash (shareable state)
 function writeHash() {
   const p = new URLSearchParams();
-  for (const k of ['solid', 'method', 'seed', 'rootFace', 'rootVertex', 'dirMode', 'baseFace', 'colorBy']) p.set(k, state[k]);
+  for (const k of ['solid', 'method', 'seed', 'order', 'rootFace', 'rootVertex', 'dirMode', 'baseFace', 'colorBy']) p.set(k, state[k]);
   p.set('spike', (+state.spike).toFixed(4));
   if (state.dirMode === 'manual') p.set('c', state.c.map((x) => (+x).toFixed(4)).join(','));
   for (const [k, v] of Object.entries(state.params)) p.set('p_' + k, v);
@@ -229,7 +243,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.has('solid') || !findEntry(p.get('solid'))) return false;
   state.solid = p.get('solid');
-  for (const k of ['method', 'dirMode', 'colorBy']) if (p.has(k)) state[k] = p.get(k);
+  for (const k of ['method', 'dirMode', 'colorBy', 'order']) if (p.has(k)) state[k] = p.get(k);
   for (const k of ['seed', 'rootFace', 'rootVertex', 'baseFace']) if (p.has(k)) state[k] = Number(p.get(k));
   if (p.has('spike')) state.spike = Number(p.get('spike'));
   if (p.has('c')) state.c = p.get('c').split(',').map(Number);
@@ -275,6 +289,7 @@ function updateMethodUI() {
   const m = METHODS.find((x) => x.id === state.method);
   $('rootFaceRow').hidden = !m.usesRootFace;
   $('rootVertexRow').hidden = !m.usesRootVertex;
+  $('orderRow').hidden = m.id === 'steepest';
   $('dirBox').hidden = !m.usesDirection;
   const manual = state.dirMode === 'manual';
   for (const id of ['cx', 'cy', 'cz']) $(id).disabled = !manual;
@@ -292,6 +307,8 @@ function init() {
   $('dirMode').value = state.dirMode;
   $('baseFace').value = state.baseFace;
   $('colorBy').value = state.colorBy;
+  $('treeOverlay').value = state.treeOverlay;
+  $('order').value = state.order;
   $('showOverlaps').checked = state.showOverlaps;
   $('showLabels').checked = state.showLabels;
   $('showArrow').checked = state.showArrow;
@@ -320,6 +337,7 @@ function init() {
   });
   $('search').addEventListener('click', search);
   $('searchN').addEventListener('change', () => { state.searchN = Math.max(1, Number($('searchN').value) | 0); });
+  for (const k of ['treeOverlay', 'order']) $(k).addEventListener('change', () => { state[k] = $(k).value; rebuildTree(false, k === 'order'); });
   $('colorBy').addEventListener('change', () => { state.colorBy = $('colorBy').value; rebuildTree(false, false); });
   for (const k of ['showOverlaps', 'showLabels', 'showArrow', 'outerSide', 'colors', 'tabs', 'edgeNumbers']) $(k).addEventListener('change', () => { state[k] = $(k).checked; rebuildTree(false, k === 'outerSide' || k === 'tabs'); });
   $('exportPng').addEventListener('click', () => exportNet('png'));

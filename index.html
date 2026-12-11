@@ -27,6 +27,8 @@
     <h2>Cut / keep tree</h2>
     <select id="method"></select>
     <label class="row"><span>Seed</span><input id="seed" type="number" min="0" step="1" class="num"><button id="seedDice" class="small" title="Random seed">🎲</button></label>
+    <label class="row" id="orderRow" title="Order in which BFS/DFS visits the neighbours of a face/vertex">
+      <span>Neighbour order</span><select id="order"><option value="random">shuffled by seed</option><option value="index">fixed (index order)</option></select></label>
     <label class="row" id="rootFaceRow" title="Root of the BFS/DFS on the dual graph. -1 = random (from the seed).">
       <span>Root face</span><input id="rootFace" type="number" min="-1" step="1" class="num"></label>
     <label class="row" id="rootVertexRow" title="Root of the BFS/DFS on the vertex graph. -1 = random (from the seed).">
@@ -51,6 +53,8 @@
 
   <section>
     <h2>Display</h2>
+    <label class="row" title="Draw the cut-tree (red, root vertex = dot) and/or the keep-tree (blue, root face = large dot)"><span>Tree overlay</span>
+      <select id="treeOverlay"><option value="auto">auto (tree of the method)</option><option value="cut">cut-tree</option><option value="keep">keep-tree</option><option value="both">both</option><option value="none">none</option></select></label>
     <label class="row"><span>Colour by</span>
       <select id="colorBy"><option value="type">face type</option><option value="depth">keep-tree depth</option><option value="index">face index</option><option value="plain">plain</option></select></label>
     <label class="check"><input id="showOverlaps" type="checkbox"> Highlight overlapping faces</label>

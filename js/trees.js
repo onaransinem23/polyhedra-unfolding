@@ -105,7 +105,8 @@ function makeUnionFind(n) {
 
 /**
  * Generate the cut set.
- * opts: { method, seed, rootFace, rootVertex, direction }  (roots may be -1 = random)
+ * opts: { method, seed, rootFace, rootVertex, direction, order }  (roots may be -1 = random;
+ *        order 'index' = visit neighbours in mesh order, otherwise shuffled by the seed)
  * Returns { isCut, rootFaceUsed, rootVertexUsed, direction }.
  */
 export function generateCuts(mesh, opts) {
@@ -118,7 +119,7 @@ export function generateCuts(mesh, opts) {
     case 'bfs-dual':
     case 'dfs-dual': {
       const root = pick(opts.rootFace, F);
-      const keep = spanningTree(F, root, dualNeighbours(mesh), opts.method.slice(0, 3), rng);
+      const keep = spanningTree(F, root, dualNeighbours(mesh), opts.method.slice(0, 3), opts.order === 'index' ? null : rng);
       const isCut = new Array(E).fill(true);
       for (const e of keep) isCut[e] = false;
       return { ...res, isCut, rootFaceUsed: root };
@@ -126,7 +127,7 @@ export function generateCuts(mesh, opts) {
     case 'bfs-primal':
     case 'dfs-primal': {
       const root = pick(opts.rootVertex, V);
-      const cut = spanningTree(V, root, primalNeighbours(mesh), opts.method.slice(0, 3), rng);
+      const cut = spanningTree(V, root, primalNeighbours(mesh), opts.method.slice(0, 3), opts.order === 'index' ? null : rng);
       const isCut = new Array(E).fill(false);
       for (const e of cut) isCut[e] = true;
       return { ...res, isCut, rootVertexUsed: root };
