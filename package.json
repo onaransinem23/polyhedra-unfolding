@@ -1,0 +1,1 @@
+{ "name": "polyhedral-unfoldings", "private": true, "type": "module", "scripts": { "test": "node tests/run-tests.mjs", "serve": "npx http-server -c-1 ." } }
