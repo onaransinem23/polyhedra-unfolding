@@ -222,6 +222,16 @@ ok(meshes.smallStellatedDodecahedron.edges.filter((e) => e.fold === 'valley').le
   ok(c('flat') === 12 && c('mountain') === 24, `cube spiked 0.5 (rhombic dodecahedron): 12 flat + 24 mountain (got ${c('flat')}, ${c('mountain')})`);
 }
 
+// ---------------------------------------------------------------- build freshness
+{
+  const { statSync, readdirSync } = await import('node:fs');
+  const here = new URL('..', import.meta.url).pathname;
+  const newest = Math.max(...['js', 'css'].flatMap((d) => readdirSync(here + d).map((f) => statSync(`${here}${d}/${f}`).mtimeMs)));
+  let built = 0;
+  try { built = statSync(here + 'dist/app.js').mtimeMs; } catch { /* missing */ }
+  ok(built >= newest, 'dist/app.js is up to date with js/ and css/ (run `npm run build`)');
+}
+
 void cross;
 console.log(`${checks - failures}/${checks} checks passed; overlapping nets encountered: ${overlappingSeen}; brute-force cross-checks: ${crossChecked}`);
 process.exit(failures ? 1 : 0);

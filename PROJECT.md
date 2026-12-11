@@ -108,11 +108,18 @@ orbit of one numerically solved point under the icosahedral rotation group
 
 ## 3. Architecture and code organisation
 
-No build step; ES modules; an import map in `index.html` maps `three` to `vendor/three/`.
-All math modules are DOM-free and run in Node (tests).
+Source is ES modules in `js/` (all math modules are DOM-free and run in Node for tests).
+**The page loads a bundle, not the modules:** `index.html` includes `dist/app.js`, a classic
+(non-module) script produced by `npm run build` (esbuild, `tools/build.mjs`), because browsers
+block ES modules on `file://` and the owner opens the page straight from disk (bug reported
+2026-12-11: empty polyhedron list). The build also writes `dist/polyhedral-unfoldings.html`, one
+self-contained file with CSS + JS inlined. **Run `npm run build` after every change in `js/` or
+`css/` and commit `dist/`** (the test suite fails if `dist/app.js` is older than the sources).
 
 ```
-index.html            UI markup + import map
+index.html            UI markup; loads dist/app.js
+dist/                 built bundle (app.js) + single-file page (polyhedral-unfoldings.html); committed
+tools/build.mjs       esbuild bundling (npm run build)
 css/style.css
 js/geom.js            vectors, 3x4 affine transforms, rotations, 2D area
 js/rng.js             seeded PRNG (mulberry32), shuffle, random unit vector
@@ -170,8 +177,9 @@ view, change scale (tiling), and print to PDF (Playwright `page.pdf` with `prefe
 
 ## 5. Running and deploying
 
-- Local: serve the folder over HTTP (ES modules do not load from `file://`), e.g.
-  `npx http-server -c-1 .` or `python3 -m http.server`, then open http://localhost:8080.
+- Use: open `index.html` (or `dist/polyhedral-unfoldings.html`) directly in a browser; no
+  server needed. Serving over HTTP also works (`npx http-server -c-1 .`).
+- Develop: `npm install` (esbuild), edit `js/`, `npm run build`, reload; `npm test`.
 - Deploy: push to GitHub, Settings → Pages → "Deploy from a branch", `main` / root.
   `.nojekyll` is present. On a free GitHub plan the repo must be public for Pages.
 
