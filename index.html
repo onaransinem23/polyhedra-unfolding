@@ -60,14 +60,18 @@
     <label class="row"><span>Colour by</span>
       <select id="colorBy"><option value="type">face type</option><option value="depth">keep-tree depth</option><option value="index">face index</option><option value="plain">plain</option></select></label>
     <label class="check"><input id="showOverlaps" type="checkbox"> Highlight overlapping faces</label>
+    <label class="check"><input id="colors" type="checkbox"> Colours (2D)</label>
     <label class="check"><input id="showLabels" type="checkbox"> Face numbers (2D)</label>
+    <label class="check"><input id="tabs" type="checkbox"> Glue tabs (2D)</label>
+    <label class="check"><input id="edgeNumbers" type="checkbox"> Edge-matching numbers (2D)</label>
     <label class="check"><input id="showArrow" type="checkbox"> Show direction c (3D)</label>
     <label class="check"><input id="outerSide" type="checkbox"> 2D: show outer side (mirror)</label>
   </section>
 
   <section>
     <h2>Export net</h2>
-    <div class="row"><button id="exportPng">PNG</button><button id="exportSvg">SVG</button></div>
+    <div class="row"><button id="exportPng">PNG</button><button id="exportSvg">SVG</button><button id="printBtn" title="Printable cut-fold-glue template">Print template…</button></div>
+    <div class="muted">PNG/SVG use the 2D display settings above.</div>
   </section>
 
   <section id="stats"></section>
@@ -94,6 +98,7 @@
   </div>
 </main>
 <div id="error" hidden></div>
+<div id="printView" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

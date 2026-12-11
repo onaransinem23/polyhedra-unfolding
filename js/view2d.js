@@ -1,5 +1,5 @@
 // Interactive 2D view of the net: pan (drag), zoom (wheel, about the cursor), hover to identify faces.
-import { drawNet, bounds } from './netdraw.js';
+import { drawNet, buildPrimitives } from './netdraw.js';
 
 export class View2D {
   constructor(canvas, onHover) {
@@ -51,7 +51,7 @@ export class View2D {
     if (!this.net) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
-    const b = bounds(this.net.polys);
+    const b = buildPrimitives(this.net).bounds;
     const s = 0.92 * Math.min(w / Math.max(b.w, 1e-9), h / Math.max(b.h, 1e-9));
     this.view = { s, ox: w / 2 - (b.x0 + b.w / 2) * s, oy: h / 2 - (b.y0 + b.h / 2) * s };
     this.fitted = true;

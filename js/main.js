@@ -8,6 +8,7 @@ import { dot } from './geom.js';
 import { View3D } from './view3d.js';
 import { View2D } from './view2d.js';
 import { netToSVG, netToCanvas } from './netdraw.js';
+import { PrintView } from './printview.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const DEFAULTS = {
   solid: 'smallStellatedDodecahedron', params: {}, spike: null, method: 'steepest', seed: 1,
   rootFace: -1, rootVertex: -1, dirMode: 'random', c: [0, 0, 1], baseFace: -1,
-  colorBy: 'type', showOverlaps: true, showLabels: false, showArrow: false, outerSide: false, searchN: 200,
+  colorBy: 'type', showOverlaps: true, showLabels: false, colors: true, tabs: false, edgeNumbers: false, showArrow: false, outerSide: false, searchN: 200,
 };
 const state = structuredClone(DEFAULTS);
 let mesh = null, cuts = null, unf = null, polys = null, overlaps = null;
@@ -105,7 +106,7 @@ function rebuildTree(refit = false, refit2d = true) {
   view3d.setTime(t);
   view3d.setArrow(state.showArrow && cuts.direction ? cuts.direction : null);
   if (refit) view3d.fit();
-  view2d.setNet({ polys, faceEdges: mesh.faceEdges, isCut: cuts.isCut, faceColors: colors, overlaps, options: { labels: state.showLabels, showOverlaps: state.showOverlaps } }, refit || refit2d);
+  view2d.setNet(makeNet(), refit || refit2d);
   updateStats();
   writeHash();
 }
@@ -122,6 +123,17 @@ function updateStats() {
     V = ${V}, E = ${E}, F = ${F}<br>
     ${V - 1} cut edges, ${F - 1} hinges · keep-tree depth ${unf.maxDepth}<br>
     base face ${unf.rootFace}${roots ? ' · ' + roots : ''}${c}<br>${ov}`;
+}
+
+/** Net object for drawing. outerSide/options override the current display settings. */
+function makeNet(outerSide = state.outerSide, options = null) {
+  let p = polys;
+  if (outerSide !== state.outerSide) p = polys.map((poly) => poly.map(([x, y]) => [-x, y]));
+  return {
+    polys: p, faceEdges: mesh.faceEdges, isCut: cuts.isCut, edgeFold: mesh.edges.map((e) => e.fold),
+    faceColors: faceColors(), overlaps: outerSide === state.outerSide ? overlaps : null, outerSide,
+    options: options || { labels: state.showLabels, showOverlaps: state.showOverlaps, colors: state.colors, tabs: state.tabs, edgeNumbers: state.edgeNumbers },
+  };
 }
 
 // ------------------------------------------------------------------ search
@@ -199,7 +211,7 @@ function download(blob, name) {
 }
 const fileStem = () => `${state.solid}${state.spike ? '-spike' + (+state.spike).toFixed(2) : ''}-${state.method}-seed${state.seed}`;
 function exportNet(kind) {
-  const net = { polys, faceEdges: mesh.faceEdges, isCut: cuts.isCut, faceColors: faceColors(), overlaps, options: { labels: state.showLabels, showOverlaps: state.showOverlaps } };
+  const net = makeNet();
   if (kind === 'svg') download(new Blob([netToSVG(net, fileStem())], { type: 'image/svg+xml' }), fileStem() + '.svg');
   else netToCanvas(net, 3000).toBlob((b) => download(b, fileStem() + '.png'), 'image/png');
 }
@@ -283,7 +295,7 @@ function init() {
   $('showOverlaps').checked = state.showOverlaps;
   $('showLabels').checked = state.showLabels;
   $('showArrow').checked = state.showArrow;
-  $('outerSide').checked = state.outerSide;
+  for (const k of ['outerSide', 'colors', 'tabs', 'edgeNumbers']) $(k).checked = state[k];
   $('searchN').value = state.searchN;
   syncDirInputs(); setSpikeInputs(); buildParams(); updateMethodUI();
 
@@ -309,9 +321,12 @@ function init() {
   $('search').addEventListener('click', search);
   $('searchN').addEventListener('change', () => { state.searchN = Math.max(1, Number($('searchN').value) | 0); });
   $('colorBy').addEventListener('change', () => { state.colorBy = $('colorBy').value; rebuildTree(false, false); });
-  for (const k of ['showOverlaps', 'showLabels', 'showArrow', 'outerSide']) $(k).addEventListener('change', () => { state[k] = $(k).checked; rebuildTree(false, k === 'outerSide'); });
+  for (const k of ['showOverlaps', 'showLabels', 'showArrow', 'outerSide', 'colors', 'tabs', 'edgeNumbers']) $(k).addEventListener('change', () => { state[k] = $(k).checked; rebuildTree(false, k === 'outerSide' || k === 'tabs'); });
   $('exportPng').addEventListener('click', () => exportNet('png'));
   $('exportSvg').addEventListener('click', () => exportNet('svg'));
+  const printView = new PrintView($('printView'), (outer, options) => makeNet(outer, options),
+    () => ({ title: `${findEntry(state.solid).name}${state.spike ? ` (spike ${(+state.spike).toFixed(2)})` : ''} · ${METHODS.find((m) => m.id === state.method).name} · seed ${state.seed}`, overlaps: overlaps.pairs.length }));
+  $('printBtn').addEventListener('click', () => printView.open());
   $('fit3d').addEventListener('click', () => view3d.fit());
   $('fit2d').addEventListener('click', () => view2d.fit());
   $('t').addEventListener('input', () => { togglePlay(false); setT(Number($('t').value)); });

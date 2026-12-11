@@ -21,6 +21,7 @@ Requirements (from the project owner) and status:
 | 2D view of the net | done (pan/zoom/hover) |
 | Export the net as an image | done (PNG 3000 px, SVG vector) |
 | Highlight overlapping faces in the 2D layout | done (exact convex-polygon intersection; also tinted in 3D) |
+| Printable cut-fold-glue template: face numbers, colours, glue tabs, print view | done (2D toggles + Print view with paper size, scale, multi-page tiling) |
 | Maintain this PROJECT.md | ongoing |
 
 Decisions agreed with the owner (2026-12-11): all hinges fold simultaneously and linearly in
@@ -69,6 +70,24 @@ exactly by Sutherland–Hodgman clipping; a pair overlaps iff the intersection a
 1e-7 × mean face area. Sweep-and-prune on bounding boxes as broad phase. Overlap regions are
 drawn in red; faces involved get a red outline (2D) / red tint (3D).
 
+**Papercraft template** (`js/template.js`, `js/netdraw.js`, `js/printview.js`).
+- Fold type per edge (`mesh.edges[e].fold`), seen from outside: *mountain* if the edge is
+  convex (the far vertex of f1 lies below f0's plane), *valley* if reflex, *flat* if coplanar
+  (|signed distance| ≤ 1e-9 × circumradius). Drawn as dashed / dash-dot / dotted lines. When the
+  2D view shows the inner side, mountain and valley are swapped.
+- Edge numbers: each cut edge k gets a number, written inside both faces along both copies
+  (numbered in reading order, top to bottom).
+- Glue tabs: one trapezoidal tab per cut edge, on one of its two copies. Greedy, longest edges
+  first; candidates by preference: height ∈ {1, 0.6, 0.35} × min(0.22 L, 0.3 mean edge),
+  shapes symmetric / skewed at either end (skewed tabs fit the narrow wedge between two
+  copies of an edge at a vertex), copy A / B; the first candidate whose tab has zero-area
+  intersection with all faces and earlier tabs wins, else the least-overlapping one is used and
+  outlined orange ("conflict"). The face–tab boundary is drawn as a valley fold.
+- Print view: page = paper − 10 mm margins − 12 mm footer (legend + title + scale). Scale is
+  "fit to one page" or a mean edge length in mm; larger templates are tiled row-major over
+  several pages with dotted frames. Printing uses `@page { size }` + `@media print` CSS and
+  the browser's print dialog (which also does "Save as PDF"). Default prints the outer side.
+
 **Spikes** (`js/spikes.js`). Kleetope: apex c_F + h·n_F over each face F, F replaced by a fan of
 triangles. h is in units of the base solid's mean edge length (base solids are normalised to
 circumradius 1). Presets:
@@ -105,7 +124,9 @@ js/pipeline.js        catalogue id + params + spike height -> validated mesh
 js/trees.js           METHODS, spanningTree (BFS/DFS), steepestEdgeCuts, generateCuts, validateCutTree
 js/unfold.js          buildUnfolding (keep-tree, hinge angles, display placement), faceTransforms(t), net2D
 js/overlap.js         clipConvex, findOverlaps
-js/netdraw.js         shared net renderer: canvas drawNet, netToSVG, netToCanvas (PNG)
+js/template.js        glue tabs + edge-matching numbers (pure)
+js/netdraw.js         net -> primitive list (faces, tabs, cut/fold lines, labels) -> Canvas or SVG; PNG/SVG export
+js/printview.js       print overlay: paper size, scale, tiling, legend; window.print()
 js/view3d.js          Three.js scene, TrackballControls, per-frame vertex updates, c arrow, fit
 js/view2d.js          2D canvas view: pan/zoom/hover
 js/main.js            state, UI wiring, search, animation, export, URL-hash state
@@ -126,7 +147,7 @@ Non-obvious choices:
 
 ## 4. Testing and correctness criteria
 
-Run `node tests/run-tests.mjs` (or `npm test`). Currently **7818/7818 checks pass**. It checks:
+Run `node tests/run-tests.mjs` (or `npm test`). Currently **8182/8182 checks pass**. It checks:
 - every catalogue entry: Euler characteristic 2, V/E/F counts, planar strictly convex faces,
   outward normals, all edges equal for uniform solids;
 - stellations: number of distinct face planes (SSD 12, GSD 12, stella octangula 8) and tips
@@ -138,10 +159,14 @@ Run `node tests/run-tests.mjs` (or `npm test`). Currently **7818/7818 checks pas
 - all edge unfoldings of Platonic solids are overlap-free (known theorem, Horiyama–Shoji),
   i.e. no false positives;
 - exact overlap test vs. brute-force point sampling (no missed overlaps);
-- steepest edge on convex solids equals the per-vertex steepest ascent.
+- steepest edge on convex solids equals the per-vertex steepest ascent;
+- template: one tab per cut edge, every edge number used exactly twice, non-flagged tabs never
+  overlap faces, ≤ 5 % tab conflicts on sample nets; fold types (cube all mountain; SSD 30
+  valley + 60 mountain; cube with spike 0.5 = rhombic dodecahedron has 12 flat folds).
 
 Browser smoke test (manual or headless Chrome via Playwright): load the page, no console
-errors, switch solids/methods, drag the slider, play, search, export PNG/SVG.
+errors, switch solids/methods, drag the slider, play, search, export PNG/SVG, open the print
+view, change scale (tiling), and print to PDF (Playwright `page.pdf` with `preferCSSPageSize`).
 
 ## 5. Running and deploying
 
@@ -159,6 +184,7 @@ errors, switch solids/methods, drag the slider, play, search, export PNG/SVG.
 - Steepest edge on non-convex surfaces uses our own forest-joining extension (see §2).
 - Ties in steepest edge (non-generic c, e.g. manual c = (0,0,1) on symmetric solids) are
   broken by edge order.
+- Glue tabs are not checked against the page tiling (a tab may straddle two pages).
 - Overlap is only checked for the final flat net, not for collisions during the animation.
 - Other methods from Schlickenrieder's thesis (normal order, rightmost ascending edge,
   shortest paths, …) are not implemented yet.
@@ -167,4 +193,4 @@ errors, switch solids/methods, drag the slider, play, search, export PNG/SVG.
 
 Done: everything in §1, test suite, headless browser smoke test.
 Next / ideas: publish to GitHub Pages (awaiting repo access); more thesis methods; mesh import;
-glue tabs in the export; click a face to set the base face; collision check during animation.
+click a face to set the base face; collision check during animation.

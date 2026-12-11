@@ -7,6 +7,7 @@ import { buildUnfolding, placedFaces, net2D, faceTransforms } from '../js/unfold
 import { findOverlaps, clipConvex } from '../js/overlap.js';
 import { dist, dot, sub, norm, cross, normalize, applyLinear, signedArea2 } from '../js/geom.js';
 import { makeRng, randomUnitVector } from '../js/rng.js';
+import { computeTemplate } from '../js/template.js';
 
 let failures = 0, checks = 0;
 function ok(cond, msg) { checks++; if (!cond) { failures++; console.error('FAIL:', msg); } }
@@ -182,6 +183,43 @@ for (const id of ['dodecahedron', 'truncatedIcosahedron', 'snubDodecahedron', 'r
     if (best >= 0 && !isCut[best]) good = false;
   });
   ok(good && !validateCutTree(m, isCut), `${id}: steepest-edge cut tree = steepest ascents`);
+}
+
+// ---------------------------------------------------------------- papercraft template
+{
+  let conflicts = 0, total = 0;
+  for (const id of ['cube', 'dodecahedron', 'truncatedOctahedron', 'icosahedron', 'spikedCube']) {
+    const m = meshes[id];
+    for (let seed = 1; seed <= 5; seed++) {
+      const cuts = generateCuts(m, { method: 'bfs-dual', seed, rootFace: -1 });
+      const unf = buildUnfolding(m, cuts.isCut, cuts.rootFaceUsed);
+      const net = { polys: net2D(m, unf), faceEdges: m.faceEdges, isCut: cuts.isCut };
+      if (findOverlaps(net.polys).pairs.length) continue;
+      const T = computeTemplate(net);
+      const nCut = cuts.isCut.filter(Boolean).length;
+      ok(T.tabs.length === nCut, `${id}/${seed}: one tab per cut edge`);
+      ok(T.sides.length === 2 * nCut, `${id}/${seed}: two numbered copies per cut edge`);
+      const cnt = {}; T.sides.forEach((x) => { cnt[x.label] = (cnt[x.label] || 0) + 1; });
+      ok(Object.values(cnt).every((c) => c === 2) && Object.keys(cnt).length === nCut, `${id}/${seed}: labels 1..${nCut} each used twice`);
+      // tabs must lie outside their own face and not overlap faces/tabs unless flagged
+      for (const t of T.tabs) {
+        total++;
+        if (t.conflict) { conflicts++; continue; }
+        const hit = findOverlaps([...net.polys, t.poly]).pairs.some(([i, j]) => j === net.polys.length || i === net.polys.length);
+        ok(!hit, `${id}/${seed}: tab ${t.label} overlaps a face but is not flagged`);
+      }
+    }
+  }
+  ok(conflicts <= total * 0.05, `few glue-tab conflicts (${conflicts}/${total})`);
+}
+// fold types
+ok(meshes.cube.edges.every((e) => e.fold === 'mountain'), 'convex solid: all folds are mountain folds');
+// SSD: the 30 dodecahedron edges become reflex (valley), the 60 spike edges are convex
+ok(meshes.smallStellatedDodecahedron.edges.filter((e) => e.fold === 'valley').length === 30 && meshes.smallStellatedDodecahedron.edges.filter((e) => e.fold === 'mountain').length === 60, 'small stellated dodecahedron: 30 valley + 60 mountain folds');
+{ // cube + pyramids of height edge/2 = rhombic dodecahedron: the 12 cube edges become flat
+  const m = buildSolidMesh('cube', {}, 0.5);
+  const c = (k) => m.edges.filter((e) => e.fold === k).length;
+  ok(c('flat') === 12 && c('mountain') === 24, `cube spiked 0.5 (rhombic dodecahedron): 12 flat + 24 mountain (got ${c('flat')}, ${c('mountain')})`);
 }
 
 void cross;

@@ -38,6 +38,14 @@ export function buildMesh(vertices, faces) {
   const normals = faces.map((f) => normalize(newellNormal(f.map((i) => vertices[i]))));
   const centroids = faces.map((f) => centroid(f.map((i) => vertices[i])));
 
+  // Fold type seen from outside: 'mountain' (convex edge), 'valley' (reflex) or 'flat' (coplanar faces).
+  const scaleLen = Math.max(...vertices.map((p) => norm(p))) || 1;
+  for (const e of edges) {
+    const [f0, f1] = e.f;
+    const w = faces[f1].find((x) => x !== e.v[0] && x !== e.v[1]);
+    const s = dot(normals[f0], sub(vertices[w], vertices[e.v[0]])) / scaleLen;
+    e.fold = s < -1e-9 ? 'mountain' : s > 1e-9 ? 'valley' : 'flat';
+  }
   const mesh = { vertices, faces, edges, faceEdges, vertexEdges, normals, centroids };
   mesh.euler = vertices.length - edges.length + faces.length;
   return mesh;
