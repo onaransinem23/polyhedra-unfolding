@@ -295,10 +295,8 @@ function updateMethodUI() {
   for (const id of ['cx', 'cy', 'cz']) $(id).disabled = !manual;
 }
 
-function init() {
-  buildSolidSelect();
-  const fromHash = readHash();
-  if (state.spike == null || !fromHash) state.spike = defaultSpikeHeight(state.solid);
+/** Copy the whole state into the form controls. */
+function syncInputs() {
   $('solid').value = state.solid;
   $('method').value = state.method;
   $('seed').value = state.seed;
@@ -315,6 +313,32 @@ function init() {
   for (const k of ['outerSide', 'colors', 'tabs', 'edgeNumbers']) $(k).checked = state[k];
   $('searchN').value = state.searchN;
   syncDirInputs(); setSpikeInputs(); buildParams(); updateMethodUI();
+}
+
+/** "Reset all": every setting back to its default, animation to t = 0, camera and 2D view refitted. */
+function resetAll() {
+  togglePlay(false);
+  searching = false;
+  for (const k of Object.keys(state)) delete state[k];
+  Object.assign(state, structuredClone(DEFAULTS));
+  state.spike = defaultSpikeHeight(state.solid);
+  $('speed').value = '4';
+  $('pingpong').checked = true;
+  $('searchStatus').textContent = '';
+  $('search').textContent = 'Find non-overlapping';
+  syncInputs();
+  t = 0;
+  view3d.resetCamera();
+  rebuildMesh();
+  setT(0);
+}
+
+function init() {
+  buildSolidSelect();
+  const fromHash = readHash();
+  if (state.spike == null || !fromHash) state.spike = defaultSpikeHeight(state.solid);
+  syncInputs();
+  $('resetAll').addEventListener('click', resetAll);
 
   $('solid').addEventListener('change', () => {
     state.solid = $('solid').value; state.params = {}; state.spike = defaultSpikeHeight(state.solid);

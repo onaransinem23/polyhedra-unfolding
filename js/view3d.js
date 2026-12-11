@@ -61,6 +61,7 @@ export class View3D {
 
   /** model: { mesh, unf, isCut, faceColors: [[r,g,b]], highlight: Set<face> } */
   setModel(model) {
+    this.setTree(null); // the old overlay belongs to the previous mesh
     this.model = model;
     const { mesh } = model;
     for (const o of [this.faceMesh, this.lines]) if (o) { this.scene.remove(o); o.geometry.dispose(); }
@@ -226,6 +227,15 @@ export class View3D {
     const v = this.camera.position.clone().sub(this.controls.target).normalize();
     const M = this.model.unf.place; // rotation part is orthogonal: inverse = transpose
     return [M[0] * v.x + M[4] * v.y + M[8] * v.z, M[1] * v.x + M[5] * v.y + M[9] * v.z, M[2] * v.x + M[6] * v.y + M[10] * v.z];
+  }
+
+  /** Back to the initial camera orientation (fit() then frames the model). */
+  resetCamera() {
+    this.controls.reset();
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.set(3, 3.5, 4.5);
+    this.controls.target.set(0, 0, 0);
+    this.camera.lookAt(0, 0, 0);
   }
 
   /** Frame both the folded solid and the flat net. */

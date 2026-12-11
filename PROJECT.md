@@ -159,6 +159,9 @@ Non-obvious choices:
   faces). Cut edges are red, hinges dark.
 - The 2D view uses Canvas 2D (not WebGL); it shares the renderer with PNG export.
 - State is mirrored into the URL hash, so a specific net is shareable/reproducible.
+- "Reset all" (top of sidebar) restores `DEFAULTS` in `main.js` for every control, stops the
+  animation (t = 0, speed/loop defaults), resets the camera and refits both views. "Default
+  spike height" only resets the spike height of the current solid.
 - "Find non-overlapping" tries consecutive seeds (seed+1 … seed+N) for the current method,
   in 30 ms slices to keep the UI responsive; it stops at the first overlap-free net or shows
   the best one. For steepest edge it switches c to "random".
